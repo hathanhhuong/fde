@@ -13,3 +13,10 @@ docs/
 ├── 03-chon-model-va-effort.md
 └── 04-api-catalog.md
 ```
+
+## Đang có trong folder này
+
+| File | Nội dung |
+|---|---|
+| [prompt-tong-hop.md](prompt-tong-hop.md) | Các prompt đã dùng, mổ xẻ từng thành phần, khung viết system prompt |
+| [claude-cli-cheatsheet.md](claude-cli-cheatsheet.md) | Cú pháp lệnh `claude`, giải thích từng flag, cạm bẫy PowerShell |

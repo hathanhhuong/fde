@@ -4,6 +4,7 @@ Thực hành gọi Claude CLI ở chế độ không tương tác (`-p`), chọn
 
 Tài liệu bài: [../../reference/03-claude-platform-foundations.docx](../../reference/03-claude-platform-foundations.docx)
 Giải thích từng flag: [../../docs/claude-cli-cheatsheet.md](../../docs/claude-cli-cheatsheet.md)
+Mổ xẻ prompt: [../../docs/prompt-tong-hop.md](../../docs/prompt-tong-hop.md)
 
 ## Bài 1 — Đóng vai help desk
 
