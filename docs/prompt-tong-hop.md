@@ -50,7 +50,106 @@ thấy mình gõ lại cùng một đoạn yêu cầu định dạng mỗi lần
 
 ---
 
-## 3. Prompt số 1 — đóng vai help desk
+## 3. Cùng một ý ở ba nơi: claude.ai · CLI · API
+
+Khi chuyển từ *dùng* Claude sang *lập trình với* Claude, cấu trúc không đổi — chỉ đổi tên.
+Đây là một lần gọi API (SDK JavaScript/TypeScript):
+
+```javascript
+client.messages.create({
+  model: "claude-sonnet-5",
+  max_tokens: 1024,
+
+  system: "Quy trình: 1) tra đơn trước... 2) ... 3) ...",   // <- quy trình, luật chơi
+
+  tools: [                                                   // <- danh sách công cụ
+    { name: "lookup_order",  description: "...", input_schema: {...} },
+    { name: "create_refund", description: "...", input_schema: {...} },
+  ],
+
+  messages: [{ role: "user", content: "Tôi muốn hoàn tiền đơn #123" }]   // <- câu của khách
+})
+```
+
+Đối chiếu ba nơi — mỗi hàng là **cùng một thứ**, gọi bằng ba cái tên:
+
+| Vai trò | claude.ai | Claude CLI | API |
+|---|---|---|---|
+| Vai, luật chơi, quy trình | Project instructions | `--system-prompt` | `system` |
+| Công cụ Claude được dùng | Bật/tắt Skills, Code Execution | `--disallowedTools` / `--tools` | `tools` |
+| Câu của người dùng lần này | Tin nhắn bạn gõ | `-p "..."` | `messages` |
+| Chọn model | Menu chọn model | `--model` | `model` |
+
+Học được ở một cột là dùng được ở hai cột kia. `system` ở API chính là
+*standing instructions* của Project, và cũng chính là `--system-prompt` ở CLI.
+
+### `tools` cũng là prompt — điểm dễ bỏ qua nhất
+
+Claude **không đọc được code của bạn**. Với mỗi công cụ, nó chỉ thấy ba thứ: `name`,
+`description`, `input_schema`. Nó quyết định có gọi công cụ đó không, và gọi với tham số
+gì, **hoàn toàn dựa trên mấy dòng chữ đó**.
+
+Nên `description` không phải tài liệu cho người đọc — nó là prompt. So sánh:
+
+```javascript
+// Dở — Claude không biết khi nào nên gọi
+{ name: "create_refund", description: "Hoàn tiền" }
+
+// Tốt — nói rõ việc gì, khi nào, và điều kiện
+{ name: "create_refund",
+  description: "Tạo yêu cầu hoàn tiền cho một đơn hàng. Chỉ gọi sau khi đã dùng lookup_order và xác nhận đơn ở trạng thái 'delivered'. Không gọi cho đơn quá 30 ngày." }
+```
+
+Khi Claude "gọi sai công cụ" hay "không chịu gọi công cụ", chỗ cần sửa thường là
+`description`, không phải `system`.
+
+### Claude không tự chạy công cụ — có một vòng lặp
+
+Đây là điều người mới hay hiểu sai: khai báo `tools` **không** làm Claude chạy được
+`lookup_order`. Diễn biến thật:
+
+1. Bạn gửi request kèm `tools`.
+2. Claude trả về `stop_reason: "tool_use"` và một khối `tool_use` ghi: *tôi muốn gọi
+   `lookup_order` với `{order_id: "123"}`*.
+3. **Code của bạn** chạy hàm đó thật, lấy kết quả.
+4. Bạn gửi request tiếp, kèm kết quả đó dưới dạng khối `tool_result`.
+5. Claude đọc kết quả rồi trả lời khách — hoặc xin gọi công cụ tiếp, quay lại bước 3.
+
+Vòng 2→3→4 lặp đến khi Claude xong việc. Đó chính là **agent loop**, và là khác biệt
+giữa "gọi API một lần" và "xây một agent". `tools` là *bản khai báo*, không phải phần
+thực thi — phần thực thi là code bạn viết.
+
+(Ngoại lệ: có loại công cụ chạy ở phía Anthropic — web search, code execution — khai báo
+xong là tự chạy, bạn không phải làm gì.)
+
+### Hai tham số CLI không có
+
+| Tham số | Vai trò |
+|---|---|
+| `max_tokens` | **Bắt buộc.** Giới hạn độ dài câu trả lời. Đặt thấp quá thì câu bị cắt giữa dòng và phải gọi lại — tốn hơn là đặt rộng. `1024` chỉ đủ cho câu trả lời ngắn |
+| `model` | Phải là **chuỗi chính xác**, không có chuyện viết gần đúng |
+
+Model id của thế hệ hiện tại:
+
+| Model | id |
+|---|---|
+| Opus 5.5 | `claude-opus-5-5` |
+| Sonnet 5.5 | `claude-sonnet-5-5` |
+| Haiku 5.5 | `claude-haiku-5-5` |
+
+Snippet ở trên dùng `claude-sonnet-5` — đó là phiên bản trước, vẫn chạy được. Lưu ý:
+**đừng thêm hậu tố ngày** vào id (kiểu `claude-sonnet-5-5-20260401`); id đã đầy đủ như trên.
+
+### Một chi tiết để dành cho sau
+
+API đọc request theo thứ tự `tools` → `system` → `messages`. Thứ tự này quan trọng khi
+dùng **prompt caching** (trả tiền ít hơn cho phần không đổi giữa các lần gọi): phần ổn
+định phải đứng trước, phần thay đổi theo từng request đứng sau. Chưa cần lo lúc mới học,
+nhưng biết trước thì sau này đỡ phải sắp xếp lại code.
+
+---
+
+## 4. Prompt số 1 — đóng vai help desk
 
 ```powershell
 claude -p "Tôi không đăng nhập được dù đã đổi mật khẩu hôm qua." --model haiku --system-prompt "Bạn là nhân viên help desk của công ty ABC. Xưng 'em', gọi khách là 'anh/chị'. Trả lời đúng 3 bước đánh số. Câu cuối luôn là: 'Anh/chị cần em hỗ trợ thêm gì không ạ?'" --disallowedTools "*"
@@ -85,7 +184,7 @@ Hệ quả thực tế: đừng viết prompt kỳ vọng một câu trả lời
 
 ---
 
-## 4. Prompt số 2 — review code qua pipe
+## 5. Prompt số 2 — review code qua pipe
 
 ```powershell
 Get-Content add.js | claude -p "Review this code:" --model sonnet --system-prompt "You are a terse senior code reviewer. Give feedback in one paragraph." --disallowedTools "*"
@@ -121,7 +220,7 @@ Nhắc lại logic gốc: *bắt đầu với Sonnet; phức tạp hơn → Opus
 
 ---
 
-## 5. Vì sao chặn hết tool khi học prompt
+## 6. Vì sao chặn hết tool khi học prompt
 
 `--disallowedTools "*"` chặn mọi công cụ: Claude không đọc file, không chạy lệnh, không
 tìm web. Chỉ được viết chữ.
@@ -137,7 +236,7 @@ việc thật thì ngược lại — có con số nào sẽ được báo cáo 
 
 ---
 
-## 6. Năm đặc tính của Claude và ảnh hưởng lên cách viết prompt
+## 7. Năm đặc tính của Claude và ảnh hưởng lên cách viết prompt
 
 | Đặc tính | Ảnh hưởng lên prompt |
 |---|---|
@@ -154,7 +253,7 @@ chỉ dẫn hay đổi model.
 
 ---
 
-## 7. Khung viết system prompt — dùng lại được
+## 8. Khung viết system prompt — dùng lại được
 
 ```
 [VAI]        Bạn là <chức danh> của <tổ chức/bối cảnh>.
@@ -178,7 +277,7 @@ thoát hợp lệ, thay vì buộc nó phải sinh ra một con số nghe hợp 
 
 ---
 
-## 8. Mẫu copy nhanh
+## 9. Mẫu copy nhanh
 
 ```powershell
 # Đóng vai, ràng buộc định dạng, chặn tool
@@ -192,7 +291,7 @@ Get-Content <file> | claude -p "<chỉ thị>" --model sonnet --system-prompt "<
 
 ---
 
-## 9. Checklist trước khi gõ prompt
+## 10. Checklist trước khi gõ prompt
 
 - [ ] Việc này lặp lại không? Nếu có → Project / system prompt, đừng gõ lại mỗi lần
 - [ ] Có con số nào sẽ được dùng hoặc báo cáo? Nếu có → Code Execution, không để Claude tính nhẩm
@@ -200,6 +299,7 @@ Get-Content <file> | claude -p "<chỉ thị>" --model sonnet --system-prompt "<
 - [ ] Model đã đúng tầng chưa? Mặc định Sonnet; khuôn mẫu + khối lượng lớn → Haiku; phán đoán tinh tế → Opus
 - [ ] System prompt đã có đủ **vai · giọng · định dạng · ràng buộc** chưa?
 - [ ] Đã có đường thoát cho trường hợp thiếu dữ liệu chưa? ("ghi không đủ dữ liệu, đừng đoán")
+- [ ] Nếu có khai báo `tools`: `description` đã nói rõ **khi nào** gọi và điều kiện chưa?
 - [ ] Ai review đầu ra? Bước review là bắt buộc, không phải tùy chọn
 
 ---
@@ -207,6 +307,9 @@ Get-Content <file> | claude -p "<chỉ thị>" --model sonnet --system-prompt "<
 ## Nguồn
 
 Tổng hợp từ [03-claude-platform-foundations.docx](../reference/03-claude-platform-foundations.docx)
-(Claude Platform & Model Foundations · Associate · Module 1) và các lệnh đã chạy thật trong
-buổi thực hành ngày 6/12/2026. Module 2 của khóa là *Prompting* — khi học đến đó thì bổ
-sung tiếp vào file này.
+(Claude Platform & Model Foundations · Associate · Module 1), các lệnh đã chạy thật trong
+buổi thực hành ngày 6/12/2026, và một snippet gọi API (phần 3). Module 2 của khóa là
+*Prompting* — khi học đến đó thì bổ sung tiếp vào file này.
+
+Model id và giá cả thay đổi theo thời gian; phần 3 ghi theo trạng thái tháng 12/2026.
+Khi code thật thì tra lại tài liệu hiện hành của Anthropic.

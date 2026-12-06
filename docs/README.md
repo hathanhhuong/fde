@@ -18,5 +18,5 @@ docs/
 
 | File | Nội dung |
 |---|---|
-| [prompt-tong-hop.md](prompt-tong-hop.md) | Các prompt đã dùng, mổ xẻ từng thành phần, khung viết system prompt |
+| [prompt-tong-hop.md](prompt-tong-hop.md) | Các prompt đã dùng, mổ xẻ từng thành phần, khung viết system prompt, và cấu trúc `system`/`tools`/`messages` ở API |
 | [claude-cli-cheatsheet.md](claude-cli-cheatsheet.md) | Cú pháp lệnh `claude`, giải thích từng flag, cạm bẫy PowerShell |
