@@ -18,7 +18,8 @@ Slide, PDF, docx của khóa học. Chỉ để tra cứu, không sửa ở đâ
 | `api-catalog-8-buoc.pdf` | API Catalog theo quy trình 8 bước AI Fluency |
 | `extend-definition.html` | Extend definition |
 
-Bản gốc (tên tiếng Việt đầy đủ) vẫn nằm ở `d:\learning\FDE`.
+**Đây là bản duy nhất.** Các file gốc ở `d:\learning\FDE` đã không còn, nên folder này
+là chỗ lưu duy nhất của tài liệu khóa học. Giữ repo được đẩy lên GitHub đều đặn để có bản sao.
 
 ## Lưu ý về file binary
 
