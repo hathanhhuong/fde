@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI sinh chữ thế nào</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap&subset=vietnamese" rel="stylesheet">
+<style>
+/* VOICE: giáo trình rõ ràng, bình tĩnh, như sổ tay của một kỹ sư giỏi giảng bài
+   IDEA: một cuốn sổ thí nghiệm, mỗi khái niệm có một hình chạy được
+   PICTURE: dây chuyền sinh token (chữ → vector → transformer → xác suất → lặp)
+   COLOUR and TYPE: đen trắng + một mảng bạc hà #b8f5d0; Space Grotesk 700 + Inter
+   LAYOUT: hero chia đôi mảng bạc hà / hình; các phần một cột rộng, hình lớn, giải thích bên dưới */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b0b0b);--ink:light-dark(#0b0b0b,#f2f2f2);--mut:light-dark(#585858,#a6a6a6);--line:light-dark(#e2e2e2,#2a2a2a);--soft:light-dark(#f3f3f1,#171717);--acc:#b8f5d0;--acc-ink:light-dark(#0a6b3d,#b8f5d0);--on:#0b0b0b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.62 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;line-height:1.08;text-wrap:balance;margin:0 0 .5em}
+h1{font-size:clamp(34px,5vw,52px)}h2{font-size:clamp(26px,3.4vw,36px);margin-top:.2em}h3{font-size:21px;margin-top:1.6em}
+p,li{max-width:70ch}a{color:inherit}
+.band{padding:clamp(28px,4vw,64px) max(5vw,16px)}
+.wrap{max-width:1100px;margin:0 auto}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);min-height:520px}
+.hero .lead{background:var(--acc);color:var(--on);padding:clamp(28px,4vw,64px) max(5vw,16px);display:flex;flex-direction:column;justify-content:center}
+.hero .lead p{font-size:18px}
+.hero .pic{padding:clamp(20px,3vw,48px);display:flex;align-items:center}
+.nav{display:flex;gap:8px;flex-wrap:nowrap;padding:12px max(5vw,16px);border-bottom:1px solid var(--line);background:var(--bg)}
+.nav a{flex:none;text-decoration:none;font-size:14px;padding:8px 12px;border:1px solid var(--line);border-radius:99px}
+.nav a:hover{background:var(--soft)}
+@media(min-width:900px){.nav{position:sticky;top:0;z-index:5}}
+.part{font-family:"Space Grotesk";font-size:15px;color:var(--mut);margin:0 0 6px}
+section{border-top:1px solid var(--line)}
+svg{display:block;width:100%;height:auto;color:var(--ink);font-family:Inter,sans-serif}
+figure{margin:24px 0}figcaption{color:var(--mut);font-size:14.5px;margin-top:10px;max-width:75ch}
+.box{fill:var(--bg);stroke:currentColor;stroke-width:1.5}.acc{fill:var(--acc);stroke:currentColor;stroke-width:1.5}
+.soft{fill:var(--soft);stroke:var(--line)}.ln{fill:none;stroke:currentColor;stroke-width:1.5}
+.lnA{fill:none;stroke:var(--acc-ink);stroke-width:2.5}.dash{stroke-dasharray:5 5}
+.t{fill:currentColor;font-size:13px}.ts{fill:var(--mut);font-size:11.5px}.tb{font-weight:600}.ton{fill:var(--on)}
+.dot{fill:currentColor}.dotA{fill:var(--acc-ink)}
+.callout{background:var(--acc);color:var(--on);padding:18px 22px;border-radius:14px;margin:24px 0;max-width:820px}
+.callout h3{margin-top:0}.callout p{margin:.4em 0}
+.card{border:1px solid var(--line);border-radius:14px;padding:20px 22px;background:var(--bg)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:24px;align-items:start}
+.math{font-family:"Space Grotesk",sans-serif;font-size:19px;background:var(--soft);padding:14px 18px;border-radius:10px;overflow-x:auto;white-space:nowrap;max-width:820px}
+.math small{font-family:Inter;font-size:14px;color:var(--mut);white-space:normal;display:block;margin-top:6px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.chip{border:1.5px solid var(--ink);border-radius:8px;padding:6px 10px;font-family:"Space Grotesk";font-size:17px;background:var(--bg);color:var(--ink)}
+.chip small{display:block;font-family:Inter;font-size:12px;color:var(--mut)}
+button.chip{cursor:pointer;min-height:44px}button.chip[aria-pressed=true]{outline:3px solid var(--acc-ink);outline-offset:2px}
+.btn{font:600 15px Inter;min-height:44px;padding:0 18px;border-radius:10px;border:1.5px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink)}
+.btn:focus-visible,select:focus-visible,input:focus-visible,button.chip:focus-visible{outline:3px solid var(--acc-ink);outline-offset:2px}
+select,input[type=range]{font:16px Inter;min-height:44px}select{padding:0 10px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
+input[type=range]{accent-color:var(--acc-ink);width:min(100%,280px)}
+.ctrl{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;margin:14px 0}
+.ctrl label{font-size:14.5px;color:var(--mut);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.bars .row{display:grid;grid-template-columns:6em minmax(0,1fr) 4.2em;gap:10px;align-items:center;margin:6px 0}
+.bars .w{font-family:"Space Grotesk";font-size:17px;text-align:right;white-space:nowrap}
+.track{height:24px;background:var(--soft);border-radius:6px;overflow:hidden}
+.fillb{height:100%;background:var(--acc);border-right:2px solid var(--ink);transition:width .3s}
+.bars .v{font-variant-numeric:tabular-nums;text-align:right;font-size:14px}
+.bars .row.off{opacity:.35}
+.ctx{font-family:"Space Grotesk";font-size:22px;padding:14px 18px;border:1.5px dashed var(--line);border-radius:12px;margin:10px 0}
+.ctx mark{background:var(--acc);color:var(--on);padding:0 4px;border-radius:4px}
+.note{font-size:13.5px;color:var(--mut)}
+.res{font-family:"Space Grotesk";font-size:20px;margin:6px 0}
+table{border-collapse:collapse;width:100%;max-width:960px;font-size:15px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}th{font-weight:600}
+.att .tok{display:inline-block}
+.mock{border:1.5px solid var(--ink);border-radius:12px;overflow:hidden;max-width:520px}
+.mock header{background:var(--ink);color:var(--bg);padding:10px 16px;font-family:"Space Grotesk";font-weight:700}
+.mock .r{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:10px 16px;border-top:1px solid var(--line);font-size:14.5px}
+.tag{font-size:12.5px;padding:2px 8px;border-radius:99px;background:var(--acc);color:var(--on);white-space:nowrap;align-self:center}
+.tag.g{background:var(--soft);color:var(--ink);border:1px solid var(--line)}
+.big{max-width:300px}
+pre,.scroll{overflow-x:auto}.scroll a{flex:none}code{overflow-wrap:anywhere}html{scroll-padding-top:72px;scroll-behavior:smooth}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.fillb{transition:none}}
+@media(max-width:760px){.hero{grid-template-columns:minmax(0,1fr)}.hero .lead{min-height:0}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}.bars .row{grid-template-columns:4.6em minmax(0,1fr) 3.6em}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>
+<marker id="arA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--acc-ink)"/></marker>
+</defs></svg>
+
+<header class="hero">
+  <div class="lead">
+    <h1>AI viết chữ như thế nào — và 8 thuật ngữ đi kèm</h1>
+    <p>Mô hình ngôn ngữ không tra cứu câu trả lời có sẵn. Nó tính xác suất cho từng mảnh chữ tiếp theo, chọn một mảnh, nối vào câu, rồi lặp lại.</p>
+    <p>Phần A giải thích cơ chế đó bằng hình và ví dụ bấm thử được. Phần B giải thích từng thuật ngữ bạn hỏi.</p>
+  </div>
+  <div class="pic">
+    <svg viewBox="0 0 600 470" role="img" aria-label="Dây chuyền sinh token: câu được tách thành token, mỗi token thành vector, đi qua transformer, ra xác suất cho token tiếp theo, chọn Hà rồi lặp lại">
+      <text x="20" y="20" class="ts">1 · Tách câu thành token</text>
+      <g id="heroChips"></g>
+      <text x="20" y="92" class="ts">2 · Mỗi token thành một vector (dãy số)</text>
+      <g id="heroVec"></g>
+      <line x1="280" y1="128" x2="280" y2="146" class="ln" marker-end="url(#ar)"/>
+      <rect x="28" y="150" width="520" height="112" rx="10" class="soft"/>
+      <rect x="24" y="154" width="520" height="112" rx="10" class="soft"/>
+      <rect x="20" y="158" width="520" height="112" rx="10" class="box"/>
+      <text x="36" y="182" class="t tb">3 · Transformer: N lớp “chú ý” (attention)</text>
+      <text x="36" y="200" class="ts">token “là” nhìn lại các token trước để hiểu ngữ cảnh</text>
+      <path d="M499,252 Q411,200 323,252" class="lnA"/><path d="M499,252 Q455,214 411,252" class="lnA"/>
+      <path d="M499,252 Q323,170 147,252" class="ln dash"/><path d="M499,252 Q279,160 59,252" class="ln dash"/>
+      <g id="heroDots"></g>
+      <line x1="280" y1="272" x2="280" y2="292" class="ln" marker-end="url(#ar)"/>
+      <text x="20" y="306" class="ts">4 · Xác suất cho token tiếp theo</text>
+      <text x="70" y="331" class="t tb" text-anchor="end">Hà</text><rect x="80" y="316" width="327" height="20" rx="4" class="acc"/><text x="415" y="331" class="t">86%</text>
+      <text x="70" y="359" class="t" text-anchor="end">thành</text><rect x="80" y="345" width="19" height="20" rx="4" class="box"/><text x="107" y="359" class="t">5%</text>
+      <text x="70" y="387" class="t" text-anchor="end">một</text><rect x="80" y="373" width="11" height="20" rx="4" class="box"/><text x="99" y="387" class="t">3%</text>
+      <text x="70" y="415" class="t" text-anchor="end">TP</text><rect x="80" y="401" width="8" height="20" rx="4" class="box"/><text x="96" y="415" class="t">2%</text>
+      <path d="M455,326 C592,326 592,47 546,47" class="lnA" marker-end="url(#arA)"/>
+      <text x="20" y="455" class="t tb">5 · Chọn “Hà”, nối vào câu, chạy lại từ bước 1 để ra “Nội”…</text>
+    </svg>
+  </div>
+</header>
+
+<nav class="nav scroll" aria-label="Mục lục">
+  <a href="#co-che">A. Cơ chế</a><a href="#token">Token</a><a href="#embedding">Embedding</a><a href="#attention">Attention</a><a href="#cac-lop">Các lớp</a><a href="#dau-ra">Đầu ra</a><a href="#chon-token">Chọn token</a><a href="#huan-luyen">Huấn luyện</a><a href="#so-sanh">Mô hình nào?</a>
+  <a href="#diffusion">B. Diffusion</a><a href="#gan-vae">GAN / VAE</a><a href="#pattern">Pattern-completion</a><a href="#loi-mon">Well-worn path</a><a href="#reward">Reward signal</a><a href="#system-card">System card</a><a href="#red-team">Red-teaming</a><a href="#capability">Zone vs edge</a><a href="#tom-tat">Tóm tắt</a>
+</nav>
+
+<!-- ===================== PHẦN A ===================== -->
+<section class="band" id="co-che"><div class="wrap">
+  <p class="part">Phần A</p>
+  <h2>Mô hình sinh ra token tiếp theo như thế nào</h2>
+  <p>Toàn bộ quá trình gồm 5 bước như hình ở đầu trang. Điều quan trọng nhất cần hiểu trước: <b>mô hình không tìm câu giống nhất trong kho dữ liệu</b>. Nó là một hàm toán học khổng lồ (hàng tỷ con số gọi là <i>trọng số</i>), nhận vào dãy token và trả ra xác suất cho mọi token có thể đứng tiếp theo.</p>
+  <div class="callout">
+    <h3>Vậy “khoảng cách” nằm ở đâu?</h3>
+    <p>Bạn đoán đúng một phần: phép đo “độ giống nhau” giữa các vector xuất hiện ở 3 chỗ trong mô hình.</p>
+    <p><b>1. Embedding:</b> các từ gần nghĩa có vector gần nhau.<br><b>2. Attention:</b> mỗi token so độ giống (tích vô hướng) với các token trước để quyết định nhìn vào đâu.<br><b>3. Đầu ra:</b> vector cuối cùng được so với vector của từng token trong từ điển; token nào “giống” nhất thì điểm cao nhất.</p>
+    <p>Nhưng các vector đó do mô hình <b>tự tính ra</b> qua nhiều lớp, không phải tra bảng khoảng cách có sẵn.</p>
+  </div>
+</div></section>
+
+<section class="band" id="token"><div class="wrap">
+  <h2>Bước 1 · Tách câu thành token</h2>
+  <p><b>Token</b> là mảnh chữ mà mô hình làm việc cùng: có khi là cả một từ, có khi là một phần từ, dấu câu hoặc khoảng trắng. Mỗi token có một số thứ tự (ID) trong từ điển của mô hình. Từ điển thường có từ vài chục nghìn đến vài trăm nghìn token.</p>
+  <div class="chips" id="tokChips"></div>
+  <p class="note">ID ở trên là số minh họa. Tokenizer thật tách khác nhau tùy mô hình.</p>
+  <h3>Tokenizer tách chữ dựa vào đâu? (thuật toán BPE)</h3>
+  <ol>
+    <li>Bắt đầu với từng ký tự riêng lẻ: <code>H a ̀ N ô ̣ i</code>.</li>
+    <li>Đếm trong kho văn bản xem cặp ký tự nào đi cạnh nhau nhiều nhất, gộp cặp đó thành một token mới.</li>
+    <li>Lặp lại hàng chục nghìn lần. Chữ phổ biến (“the”, “của”) thành một token; chữ hiếm bị tách thành nhiều mảnh.</li>
+  </ol>
+  <p>Hệ quả: tiếng Việt có dấu thường tốn nhiều token hơn tiếng Anh cho cùng một ý, và mô hình “nhìn” chữ theo mảnh, nên các việc như đếm chữ cái trong một từ lại khó với nó.</p>
+</div></section>
+
+<section class="band" id="embedding"><div class="wrap">
+  <h2>Bước 2 · Embedding: mỗi token thành một vector</h2>
+  <p>Mỗi ID được đổi thành một <b>vector</b>: một dãy vài nghìn con số, ví dụ <code>mèo → [0.21, −0.83, 0.47, …, 0.05]</code>. Các con số này được học trong lúc huấn luyện. Kết quả là <b>từ gần nghĩa có vector chỉ về cùng một hướng</b>.</p>
+  <p>Vector thật có hàng nghìn chiều, không vẽ được. Hình dưới thu nhỏ còn 2 chiều để bạn thấy ý tưởng. Chọn hai từ để xem góc và độ giống giữa chúng.</p>
+  <div class="grid2">
+    <figure style="margin:0">
+      <svg id="cosSvg" viewBox="0 0 420 400" role="img" aria-label="Mặt phẳng 2 chiều với vector của các từ, nhóm động vật, nhóm thành phố, nhóm món ăn nằm theo các hướng khác nhau"></svg>
+      <figcaption>Ba nhóm nghĩa (động vật, thành phố, món ăn) chỉ về ba hướng khác nhau. Toạ độ là đồ chơi để minh họa.</figcaption>
+    </figure>
+    <div>
+      <div class="ctrl">
+        <label>Từ thứ nhất <select id="wa"></select></label>
+        <label>Từ thứ hai <select id="wb"></select></label>
+      </div>
+      <div class="card">
+        <div class="res" id="cosRes"></div>
+        <div class="note" id="cosCalc"></div>
+      </div>
+      <h3>Công thức độ giống cosine</h3>
+      <div class="math">cos θ = (a · b) / (|a| × |b|)<small>a · b (tích vô hướng) = a₁b₁ + a₂b₂ + … + aₙbₙ. Kết quả gần 1 = cùng hướng (gần nghĩa), gần 0 = không liên quan, âm = ngược hướng.</small></div>
+      <p>Embedding còn mã hoá cả quan hệ. Ví dụ nổi tiếng: <b>vua − đàn ông + phụ nữ ≈ hoàng hậu</b>. Hướng “giới tính” và hướng “hoàng tộc” là những hướng có thật trong không gian vector.</p>
+    </div>
+  </div>
+  <h3 id="vi-tri">Thêm thông tin vị trí</h3>
+  <p>“Mèo cắn chó” và “chó cắn mèo” có cùng các token nhưng nghĩa ngược nhau. Vì vậy mô hình gắn thêm thông tin “token này đứng thứ mấy” vào mỗi vector (gọi là <i>positional encoding</i>; các mô hình mới thường dùng cách xoay vector gọi là RoPE).</p>
+</div></section>
+
+<section class="band" id="attention"><div class="wrap">
+  <h2>Bước 3 · Attention: mỗi token nhìn lại các token trước</h2>
+  <p>Một vector đứng riêng không biết ngữ cảnh. Chữ “nó” có thể là con mèo, cái bàn hay một người. <b>Attention</b> cho phép mỗi token hỏi các token trước: “ai liên quan đến tôi?”, rồi gom thông tin từ những token đó vào mình.</p>
+  <p><b>Bấm vào một từ</b> để xem nó chú ý vào những từ nào trước nó (mức tô màu = trọng số chú ý).</p>
+  <div class="chips att" id="attChips" role="group" aria-label="Chọn từ để xem trọng số chú ý"></div>
+  <div class="bars" id="attBars"></div>
+  <p class="note">Trọng số minh họa. Mô hình thật có hàng chục “đầu chú ý” (attention head) ở mỗi lớp, mỗi đầu chuyên một kiểu quan hệ: đại từ, ngữ pháp, chủ đề…</p>
+  <h3>Cách tính: Query, Key, Value</h3>
+  <div class="grid2">
+    <div>
+      <p>Từ vector của mỗi token, mô hình tạo ra 3 vector bằng cách nhân với 3 ma trận đã học:</p>
+      <ul>
+        <li><b>Query (q)</b> — “tôi đang tìm gì?” Chữ “nó” tìm một danh từ chỉ vật sống.</li>
+        <li><b>Key (k)</b> — “tôi chứa gì?” Chữ “mèo” trả lời: danh từ, con vật.</li>
+        <li><b>Value (v)</b> — “nếu được chọn, tôi đưa thông tin gì?”</li>
+      </ul>
+      <p>Điểm chú ý = q của “nó” <b>tích vô hướng</b> với k của từng token trước. Đây chính là phép đo độ giống ở trên. q và k càng cùng hướng, điểm càng cao.</p>
+    </div>
+    <div>
+      <div class="math">Attention(Q, K, V) = softmax( Q·Kᵀ / √d ) · V<small>Q·Kᵀ: điểm giống nhau giữa mọi cặp token. Chia √d (d = số chiều) để số không quá lớn. Softmax biến điểm thành trọng số cộng lại bằng 1. Nhân với V: lấy tổng có trọng số của thông tin.</small></div>
+      <p>Mô hình sinh chữ dùng <b>mặt nạ nhân quả</b> (causal mask): mỗi token chỉ được nhìn các token đứng trước, vì lúc sinh chữ, tương lai chưa có.</p>
+    </div>
+  </div>
+</div></section>
+
+<section class="band" id="cac-lop"><div class="wrap">
+  <h2>Xếp chồng nhiều lớp</h2>
+  <p>Một lớp transformer gồm hai phần: attention (trộn thông tin giữa các token) và mạng truyền thẳng FFN (xử lý riêng từng token, nơi lưu nhiều “kiến thức”). Mô hình lớn xếp vài chục đến hơn trăm lớp như vậy. Lớp đầu hiểu ngữ pháp đơn giản; lớp sau hiểu nghĩa, sự kiện, lập luận.</p>
+  <figure>
+    <svg viewBox="0 0 720 220" role="img" aria-label="Một lớp transformer: vector vào, qua attention, cộng đường tắt, qua FFN, cộng đường tắt, ra vector, lặp N lớp">
+      <rect x="10" y="100" width="100" height="60" rx="8" class="box"/><text x="60" y="126" class="t" text-anchor="middle">Vector</text><text x="60" y="144" class="t" text-anchor="middle">vào</text>
+      <line x1="110" y1="130" x2="138" y2="130" class="ln" marker-end="url(#ar)"/>
+      <rect x="140" y="100" width="160" height="60" rx="8" class="acc"/><text x="220" y="126" class="t ton tb" text-anchor="middle">Attention</text><text x="220" y="144" class="t ton" text-anchor="middle">nhìn các token khác</text>
+      <line x1="300" y1="130" x2="316" y2="130" class="ln" marker-end="url(#ar)"/>
+      <circle cx="330" cy="130" r="13" class="box"/><text x="330" y="135" class="t tb" text-anchor="middle">+</text>
+      <line x1="343" y1="130" x2="358" y2="130" class="ln" marker-end="url(#ar)"/>
+      <rect x="360" y="100" width="160" height="60" rx="8" class="acc"/><text x="440" y="126" class="t ton tb" text-anchor="middle">FFN</text><text x="440" y="144" class="t ton" text-anchor="middle">xử lý từng token</text>
+      <line x1="520" y1="130" x2="536" y2="130" class="ln" marker-end="url(#ar)"/>
+      <circle cx="550" cy="130" r="13" class="box"/><text x="550" y="135" class="t tb" text-anchor="middle">+</text>
+      <line x1="563" y1="130" x2="588" y2="130" class="ln" marker-end="url(#ar)"/>
+      <rect x="590" y="100" width="120" height="60" rx="8" class="box"/><text x="650" y="126" class="t" text-anchor="middle">Vector ra</text><text x="650" y="144" class="t" text-anchor="middle">→ lớp kế</text>
+      <path d="M124,130 C124,52 330,52 330,115" class="ln dash" marker-end="url(#ar)"/>
+      <path d="M346,122 C346,52 550,52 550,115" class="ln dash" marker-end="url(#ar)"/>
+      <text x="230" y="46" class="ts" text-anchor="middle">đường tắt (residual)</text><text x="450" y="46" class="ts" text-anchor="middle">đường tắt</text>
+      <path d="M140,182 L140,190 L565,190 L565,182" class="ln"/>
+      <text x="352" y="210" class="t" text-anchor="middle">lặp lại × N lớp (vài chục đến hơn trăm)</text>
+    </svg>
+    <figcaption>Đường tắt cộng thẳng đầu vào với đầu ra của mỗi khối, giúp thông tin không bị mất khi đi qua rất nhiều lớp.</figcaption>
+  </figure>
+</div></section>
+
+<section class="band" id="dau-ra"><div class="wrap">
+  <h2>Bước 4 · Biến vector cuối thành xác suất</h2>
+  <p>Sau lớp cuối, mô hình lấy vector <b>h</b> của token cuối cùng. Mỗi token trong từ điển có một vector <b>wᵢ</b>. Mô hình tính tích vô hướng h · wᵢ cho <b>tất cả</b> token. Kết quả là một điểm thô gọi là <b>logit</b>: vector h càng giống wᵢ, điểm càng cao.</p>
+  <div class="math">logitᵢ = h · wᵢ &nbsp;&nbsp;→&nbsp;&nbsp; pᵢ = e^(logitᵢ) / Σⱼ e^(logitⱼ)<small>Hàm softmax biến điểm thô thành xác suất: luôn dương, tổng bằng 1. Điểm lớn hơn 1 đơn vị nghĩa là khả năng gấp khoảng 2,7 lần.</small></div>
+  <h3>Vòng lặp tự hồi quy: bấm để sinh từng token</h3>
+  <p>Mỗi lần chỉ sinh <b>một</b> token. Token vừa chọn được nối vào cuối câu, rồi cả câu chạy lại qua mô hình để ra token tiếp theo. Cách này gọi là <i>tự hồi quy</i> (autoregressive).</p>
+  <div class="ctx" id="genCtx" aria-live="polite"></div>
+  <div class="bars" id="genBars"></div>
+  <div class="ctrl"><button class="btn" id="genNext">Sinh token tiếp theo</button><button class="btn ghost" id="genReset">Làm lại</button></div>
+  <p class="note">Xác suất là số minh họa. Để không phải tính lại từ đầu, mô hình thật lưu sẵn k và v của các token cũ (gọi là KV cache).</p>
+</div></section>
+
+<section class="band" id="chon-token"><div class="wrap">
+  <h2>Bước 5 · Chọn token từ xác suất (sampling)</h2>
+  <p>Có xác suất rồi, chọn token nào? Nếu luôn chọn token cao nhất (<i>greedy</i>), câu trả lời an toàn nhưng lặp và nhạt. Thường mô hình <b>bốc thăm</b> theo xác suất, kèm vài núm chỉnh. Thử với câu <b>“Hôm nay trời rất …”</b>:</p>
+  <div class="ctrl">
+    <label>Temperature <input type="range" id="temp" min="0.1" max="2" step="0.05" value="1"> <b id="tempV">1.00</b></label>
+    <label>Top-k <select id="topk"><option value="0">tắt</option><option value="1">1 (greedy)</option><option value="3">3</option><option value="5">5</option></select></label>
+    <label>Top-p <input type="range" id="topp" min="0.3" max="1" step="0.05" value="1"> <b id="toppV">1.00</b></label>
+  </div>
+  <div class="bars" id="sBars"></div>
+  <div class="ctrl"><button class="btn" id="sBtn">Bốc thăm một token</button><span class="res" id="sRes" aria-live="polite"></span></div>
+  <div class="grid2">
+    <div class="card"><b>Temperature (T)</b><p>Chia logit cho T trước softmax: pᵢ ∝ e^(logitᵢ / T). T nhỏ làm phân phối nhọn (gần như luôn chọn “đẹp”), T lớn làm phẳng (dễ ra từ lạ như “buồn”).</p></div>
+    <div class="card"><b>Top-k và top-p</b><p>Top-k: chỉ giữ k token cao nhất. Top-p (nucleus): giữ nhóm token cao nhất có tổng xác suất vừa đạt p. Cả hai cắt bỏ “đuôi” hiếm, rồi chia lại xác suất cho phần còn lại.</p></div>
+  </div>
+  <p class="note">Logit minh họa: đẹp 3.0, nóng 2.6, lạnh 2.2, nắng 2.0, mưa 1.4, xanh 1.0, buồn 0.3.</p>
+</div></section>
+
+<section class="band" id="huan-luyen"><div class="wrap">
+  <h2>Mô hình học được các trọng số đó thế nào</h2>
+  <p>Lúc <b>tiền huấn luyện</b>, mô hình đọc hàng nghìn tỷ token văn bản. Ở mỗi vị trí, nó đoán token tiếp theo, rồi so với token thật. Sai càng nhiều thì bị phạt càng nặng:</p>
+  <div class="math">loss = −log p(token đúng)<small>Đúng là “Hà” và mô hình cho “Hà” 86% → loss = −ln 0.86 ≈ 0.15 (phạt nhẹ). Nếu chỉ cho 5% → loss = −ln 0.05 ≈ 3.0 (phạt nặng gấp 20 lần).</small></div>
+  <p>Thuật toán <b>gradient descent</b> chỉnh từng trọng số một chút theo hướng làm loss giảm. Lặp lại hàng tỷ lần, các vector embedding, các ma trận q/k/v và FFN dần mang “hiểu biết” về ngôn ngữ và thế giới. Sau đó mô hình được <b>hậu huấn luyện</b> để thành trợ lý biết trả lời theo hội thoại (xem <a href="#reward">reward signal</a>).</p>
+</div></section>
+
+<section class="band" id="so-sanh"><div class="wrap">
+  <h2>Vậy dựa vào mô hình gì? So với các cách cũ</h2>
+  <p>LLM ngày nay dùng kiến trúc <b>Transformer</b> (công bố năm 2017, bài báo “Attention Is All You Need”), loại chỉ có phần giải mã (decoder-only). Trước đó người ta đã thử nhiều cách đoán chữ tiếp theo:</p>
+  <table class="stack">
+    <thead><tr><th>Cách</th><th>Dựa vào gì để đoán</th><th>Ví dụ với “… Việt Nam là”</th><th>Hạn chế</th></tr></thead>
+    <tbody>
+      <tr><td><b>N-gram</b> (đếm tần suất)</td><td>Đếm trong kho văn bản: sau 2–3 từ này, từ nào hay xuất hiện nhất</td><td>Chỉ thấy “Nam là”, không biết đang nói về thủ đô</td><td>Ngữ cảnh rất ngắn, không hiểu từ đồng nghĩa</td></tr>
+      <tr><td><b>RNN / LSTM</b></td><td>Đọc lần lượt từng từ, nén tất cả vào một vector “trí nhớ”</td><td>Nhớ được “thủ đô” nhưng mờ dần nếu câu dài</td><td>Chậm, khó nhớ xa, khó huấn luyện song song</td></tr>
+      <tr><td><b>Transformer</b></td><td>Attention: mọi token nhìn trực tiếp mọi token trước, đo độ giống bằng tích vô hướng</td><td>“là” nhìn thẳng vào “Thủ đô” và “Việt Nam”</td><td>Tốn tính toán khi ngữ cảnh rất dài</td></tr>
+    </tbody>
+  </table>
+</div></section>
+
+<!-- ===================== PHẦN B ===================== -->
+<section class="band" id="diffusion"><div class="wrap">
+  <p class="part">Phần B · Các thuật ngữ</p>
+  <h2>1. Diffusion model (mô hình khuếch tán)</h2>
+  <p>Mô hình tạo ảnh bằng cách <b>bắt đầu từ nhiễu ngẫu nhiên rồi khử nhiễu từng bước</b> cho tới khi ra một bức ảnh rõ. Giống nhìn một bức tranh trong sương dày, mỗi bước lau đi một lớp sương.</p>
+  <figure>
+    <svg id="difStrip" viewBox="0 0 720 200" role="img" aria-label="Sáu khung hình: trái sang phải ảnh trái tim bị thêm nhiễu dần đến nhiễu hoàn toàn; chiều ngược lại là khử nhiễu"></svg>
+    <figcaption>Thuận (trên): thêm nhiễu vào ảnh thật, không cần học. Nghịch (dưới): mạng nơ-ron học cách đoán nhiễu để trừ đi, đó là phần sinh ảnh.</figcaption>
+  </figure>
+  <div class="grid2">
+    <div>
+      <svg id="difBig" class="big" viewBox="0 0 200 200" role="img" aria-label="Ảnh trái tim ở mức nhiễu theo thanh trượt"></svg>
+      <div class="ctrl"><label>Bước khử nhiễu <input type="range" id="difT" min="0" max="20" step="1" value="20"> <b id="difTV"></b></label></div>
+      <button class="btn ghost" id="difPlay">Chạy khử nhiễu</button>
+    </div>
+    <div>
+      <h3 style="margin-top:0">Lý thuyết</h3>
+      <p><b>Quá trình thuận:</b> lặp T bước (hàng trăm đến hàng nghìn), mỗi bước cộng một chút nhiễu Gaussian. Có công thức nhảy thẳng tới bước t:</p>
+      <div class="math">xₜ = √ᾱₜ · x₀ + √(1−ᾱₜ) · ε<small>x₀ là ảnh thật, ε là nhiễu, ᾱₜ giảm từ 1 về 0. Thanh trượt bên trái dùng đúng công thức này.</small></div>
+      <p><b>Huấn luyện:</b> đưa mạng (U-Net hoặc transformer) ảnh nhiễu xₜ, bắt nó đoán ε. Loss = ‖ε − ε_dự_đoán‖².</p>
+      <p><b>Sinh ảnh từ chữ:</b> câu mô tả được mã hoá thành vector, đưa vào mạng qua cross-attention để hướng việc khử nhiễu. Stable Diffusion còn nén ảnh bằng VAE rồi khuếch tán trong không gian nén cho rẻ.</p>
+      <p><b>Ví dụ:</b> Stable Diffusion, DALL·E, Midjourney, nhiều mô hình tạo video. Điểm yếu: chậm vì nhiều bước.</p>
+    </div>
+  </div>
+</div></section>
+
+<section class="band" id="gan-vae"><div class="wrap">
+  <h2>2. GANs / VAEs (các kiến trúc sinh khác)</h2>
+  <h3>GAN — hai mạng đấu với nhau</h3>
+  <p>Một <b>Generator</b> (kẻ làm tiền giả) cố tạo ảnh giống thật. Một <b>Discriminator</b> (cảnh sát) cố phân biệt thật giả. Cả hai giỏi lên nhờ đối đầu.</p>
+  <figure>
+    <svg viewBox="0 0 720 240" role="img" aria-label="Sơ đồ GAN: nhiễu z vào Generator tạo ảnh giả, Discriminator so ảnh giả với ảnh thật, phản hồi quay lại Generator">
+      <rect x="10" y="40" width="80" height="60" rx="8" class="box"/><text x="50" y="66" class="t" text-anchor="middle">nhiễu z</text><text x="50" y="84" class="ts" text-anchor="middle">số ngẫu nhiên</text>
+      <line x1="90" y1="70" x2="118" y2="70" class="ln" marker-end="url(#ar)"/>
+      <rect x="120" y="40" width="130" height="60" rx="8" class="acc"/><text x="185" y="66" class="t ton tb" text-anchor="middle">Generator</text><text x="185" y="84" class="t ton" text-anchor="middle">kẻ làm giả</text>
+      <line x1="250" y1="70" x2="278" y2="70" class="ln" marker-end="url(#ar)"/>
+      <rect x="280" y="40" width="90" height="60" rx="8" class="box"/><text x="325" y="74" class="t" text-anchor="middle">ảnh giả</text>
+      <rect x="280" y="140" width="90" height="60" rx="8" class="box"/><text x="325" y="174" class="t" text-anchor="middle">ảnh thật</text>
+      <line x1="370" y1="70" x2="448" y2="105" class="ln" marker-end="url(#ar)"/><line x1="370" y1="170" x2="448" y2="135" class="ln" marker-end="url(#ar)"/>
+      <rect x="450" y="90" width="140" height="60" rx="8" class="acc"/><text x="520" y="116" class="t ton tb" text-anchor="middle">Discriminator</text><text x="520" y="134" class="t ton" text-anchor="middle">cảnh sát</text>
+      <line x1="590" y1="120" x2="618" y2="120" class="ln" marker-end="url(#ar)"/>
+      <text x="625" y="115" class="t tb">“Thật?”</text><text x="625" y="134" class="t">= 0.3</text>
+      <path d="M520,150 C520,232 185,232 185,102" class="lnA dash" marker-end="url(#arA)"/>
+      <text x="400" y="228" class="ts" text-anchor="middle">phản hồi: chỉnh để lừa giỏi hơn</text>
+    </svg>
+  </figure>
+  <div class="math">min_G max_D &nbsp; E[log D(x)] + E[log(1 − D(G(z)))]<small>D muốn chấm ảnh thật gần 1, ảnh giả gần 0. G muốn D chấm ảnh giả gần 1.</small></div>
+  <p><b>Mạnh:</b> ảnh sắc nét, sinh nhanh (một lượt). <b>Yếu:</b> huấn luyện dễ mất cân bằng; dễ bị <b>mode collapse</b>, tức G chỉ tạo đi tạo lại vài kiểu ảnh lừa được D. Ví dụ nổi tiếng: StyleGAN tạo khuôn mặt người không có thật.</p>
+  <h3>VAE — nén rồi giải nén có xác suất</h3>
+  <p>Encoder nén ảnh thành vài con số trong <b>không gian ẩn</b> z (như một bản tóm tắt), Decoder vẽ lại ảnh từ z. Điểm đặc biệt: z là một <i>vùng</i> xác suất (trung bình μ, độ lệch σ), không phải một điểm, nên không gian ẩn trơn và có thể bốc z mới để sinh ảnh mới.</p>
+  <figure>
+    <svg viewBox="0 0 720 180" role="img" aria-label="Sơ đồ VAE: ảnh vào encoder hẹp dần thành phân phối z, decoder rộng dần ra ảnh dựng lại">
+      <rect x="10" y="50" width="90" height="80" rx="8" class="box"/><text x="55" y="95" class="t" text-anchor="middle">ảnh x</text>
+      <polygon points="130,30 250,68 250,112 130,150" class="box"/><text x="190" y="95" class="t tb" text-anchor="middle">Encoder</text>
+      <path d="M290,130 C320,130 330,50 350,50 C370,50 380,130 410,130 Z" class="acc"/>
+      <text x="350" y="148" class="t tb" text-anchor="middle">z ~ N(μ, σ)</text><text x="350" y="166" class="ts" text-anchor="middle">không gian ẩn</text>
+      <polygon points="450,68 570,30 570,150 450,112" class="box"/><text x="510" y="95" class="t tb" text-anchor="middle">Decoder</text>
+      <rect x="600" y="50" width="110" height="80" rx="8" class="box"/><text x="655" y="88" class="t" text-anchor="middle">ảnh dựng lại</text><text x="655" y="106" class="t" text-anchor="middle">x′</text>
+      <line x1="100" y1="90" x2="128" y2="90" class="ln" marker-end="url(#ar)"/><line x1="250" y1="90" x2="288" y2="90" class="ln" marker-end="url(#ar)"/>
+      <line x1="410" y1="90" x2="448" y2="90" class="ln" marker-end="url(#ar)"/><line x1="570" y1="90" x2="598" y2="90" class="ln" marker-end="url(#ar)"/>
+    </svg>
+  </figure>
+  <div class="math">loss = (sai số dựng lại x so với x′) + KL( q(z|x) ‖ N(0,1) )<small>Phần KL ép các vùng z gần phân phối chuẩn để không gian ẩn liền mạch.</small></div>
+  <table class="stack">
+    <thead><tr><th>Họ mô hình</th><th>Ý tưởng</th><th>Mạnh</th><th>Yếu</th></tr></thead>
+    <tbody>
+      <tr><td><b>GAN</b> (2014)</td><td>Hai mạng đối đầu</td><td>Nhanh, ảnh sắc</td><td>Khó huấn luyện, mode collapse</td></tr>
+      <tr><td><b>VAE</b> (2013)</td><td>Nén vào không gian ẩn rồi dựng lại</td><td>Ổn định, nội suy mượt</td><td>Ảnh hay bị mờ</td></tr>
+      <tr><td><b>Diffusion</b> (phổ biến từ 2020)</td><td>Khử nhiễu từng bước</td><td>Chất lượng, đa dạng cao</td><td>Chậm</td></tr>
+    </tbody>
+  </table>
+</div></section>
+
+<section class="band" id="pattern"><div class="wrap">
+  <h2>3. Pattern-completion engine (động cơ hoàn tất mẫu)</h2>
+  <p>Cách gọi LLM theo đúng bản chất ở Phần A: <b>nó nhận một mẫu văn bản và viết tiếp phần hợp mẫu nhất</b>. “Trả lời câu hỏi” thực chất là hoàn tất mẫu “câu hỏi → câu trả lời”.</p>
+  <div class="grid2">
+    <div class="card"><b>Ví dụ 1: mẫu dẫn dắt câu trả lời</b>
+      <div class="ctx" style="font-size:17px">Pháp → Paris<br>Nhật → Tokyo<br>Việt Nam → <mark>Hà Nội</mark></div>
+      <p>Không ai ra lệnh “hãy nêu thủ đô”, nhưng mẫu đã đủ rõ để mô hình hoàn tất.</p></div>
+    <div class="card"><b>Ví dụ 2: hợp mẫu chưa chắc đúng</b>
+      <div class="ctx" style="font-size:17px">Theo nghiên cứu năm 2019 của Đại học X, <mark>73% người…</mark></div>
+      <p>Câu mở đầu kiểu này thường đi kèm một con số, nên mô hình dễ “bịa” ra con số nghe hợp lý. Đây là gốc của <b>hallucination</b> (ảo giác).</p></div>
+  </div>
+  <p><b>Hệ quả khi dùng:</b> cách bạn viết prompt chính là mẫu mô hình thấy. Cho ví dụ mẫu (few-shot), nêu rõ định dạng mong muốn, đưa tài liệu thật vào ngữ cảnh đều giúp mô hình hoàn tất đúng hướng.</p>
+  <p><b>Lưu ý:</b> “chỉ là hoàn tất mẫu” không có nghĩa là đơn giản. Muốn đoán chữ tiếp theo thật giỏi, mô hình phải nắm ngữ pháp, kiến thức và ở mức nào đó cả lập luận. Mức độ “hiểu” thật sự vẫn đang được tranh luận.</p>
+</div></section>
+
+<section class="band" id="loi-mon"><div class="wrap">
+  <h2>4. Well-worn path (con đường mòn)</h2>
+  <p>Mô hình <b>dễ trượt vào cách trả lời phổ biến nhất</b> trong dữ liệu đã học, và khó rẽ sang lối ít người đi. Lý do đến thẳng từ softmax: mẫu xuất hiện hàng triệu lần chiếm phần lớn xác suất.</p>
+  <figure>
+    <svg viewBox="0 0 720 250" role="img" aria-label="Ba lối từ prompt: lối mòn dày chiếm 82%, lối phụ 15%, lối hiếm mảnh 3%">
+      <path d="M50,125 C200,40 380,130 520,70" fill="none" stroke="var(--acc)" stroke-width="22" stroke-linecap="round"/>
+      <path d="M50,125 C200,40 380,130 520,70" class="ln"/>
+      <path d="M50,125 C200,170 360,90 520,150" fill="none" stroke="var(--mut)" stroke-width="6" stroke-linecap="round"/>
+      <path d="M50,125 C170,215 400,235 520,220" class="ln dash"/>
+      <circle cx="50" cy="125" r="12" class="box"/><text x="50" y="160" class="t tb" text-anchor="middle">Prompt</text>
+      <text x="540" y="66" class="t tb">Lối mòn · 82%</text><text x="540" y="84" class="ts">bố cục, câu chữ quen thuộc</text>
+      <text x="540" y="148" class="t tb">Lối phụ · 15%</text><text x="540" y="166" class="ts">biến thể thường gặp</text>
+      <text x="540" y="218" class="t tb">Lối hiếm · 3%</text><text x="540" y="236" class="ts">ý tưởng lạ, có thể bạn cần</text>
+    </svg>
+    <figcaption>Độ dày của lối = xác suất (số minh họa). Huấn luyện bằng phần thưởng có thể làm lối mòn dày thêm, vì câu trả lời an toàn, quen mắt hay được chấm điểm cao.</figcaption>
+  </figure>
+  <div class="grid2">
+    <div class="card"><b>Ví dụ: câu đố bị sửa</b><p>Câu đố gốc: “Bác sĩ nói: tôi không thể mổ cho cậu bé, nó là con tôi. Bác sĩ là ai?” (đáp án gốc: mẹ cậu bé). Nếu bạn sửa đề cho đáp án khác hẳn, mô hình vẫn hay trả lời “là mẹ”, vì nó nhận ra mẫu quen thay vì đọc kỹ đề mới.</p></div>
+    <div class="card"><b>Ví dụ: thiết kế na ná nhau</b><p>Nhờ “làm trang web đẹp” mà không dặn gì, bạn thường nhận được cùng một kiểu: chữ to giữa trang, nền gradient, ba ô tính năng. Đó là lối mòn của hàng triệu trang web mẫu.</p></div>
+  </div>
+  <p><b>Cách thoát lối mòn:</b> nêu ràng buộc cụ thể (“không dùng gradient tím”), đưa ví dụ mẫu khác thường, yêu cầu nhiều phương án khác nhau, tăng temperature cho việc sáng tạo. Với câu đố quen, hỏi lại mô hình: “đọc kỹ lại đề, đề có gì khác bản gốc?”.</p>
+</div></section>
+
+<section class="band" id="reward"><div class="wrap">
+  <h2>5. Reward signal (tín hiệu thưởng)</h2>
+  <p>Một <b>con số chấm điểm</b> câu trả lời tốt đến đâu. Mô hình được chỉnh để làm con số đó tăng. Giống huấn luyện chó bằng đồ ăn: làm đúng thì được thưởng, dần dần làm nhiều hơn hành vi được thưởng.</p>
+  <figure>
+    <svg viewBox="0 0 720 260" role="img" aria-label="Vòng RLHF: prompt vào mô hình, mô hình tạo hai câu trả lời, người hoặc reward model chấm, điểm r dùng để cập nhật mô hình">
+      <rect x="10" y="100" width="100" height="50" rx="8" class="box"/><text x="60" y="130" class="t" text-anchor="middle">Prompt</text>
+      <line x1="110" y1="125" x2="148" y2="125" class="ln" marker-end="url(#ar)"/>
+      <rect x="150" y="95" width="140" height="60" rx="8" class="acc"/><text x="220" y="121" class="t ton tb" text-anchor="middle">Mô hình</text><text x="220" y="139" class="t ton" text-anchor="middle">(policy π)</text>
+      <line x1="290" y1="115" x2="328" y2="78" class="ln" marker-end="url(#ar)"/><line x1="290" y1="135" x2="328" y2="172" class="ln" marker-end="url(#ar)"/>
+      <rect x="330" y="50" width="110" height="50" rx="8" class="box"/><text x="385" y="80" class="t" text-anchor="middle">Trả lời A</text>
+      <rect x="330" y="150" width="110" height="50" rx="8" class="box"/><text x="385" y="180" class="t" text-anchor="middle">Trả lời B</text>
+      <line x1="440" y1="75" x2="478" y2="112" class="ln" marker-end="url(#ar)"/><line x1="440" y1="175" x2="478" y2="138" class="ln" marker-end="url(#ar)"/>
+      <rect x="480" y="95" width="130" height="60" rx="8" class="box"/><text x="545" y="121" class="t tb" text-anchor="middle">Người chấm /</text><text x="545" y="139" class="t tb" text-anchor="middle">reward model</text>
+      <line x1="610" y1="125" x2="636" y2="125" class="ln" marker-end="url(#ar)"/>
+      <text x="642" y="121" class="t tb">A tốt hơn</text><text x="642" y="139" class="t">r = +0.8</text>
+      <path d="M670,148 C670,250 220,250 220,157" class="lnA dash" marker-end="url(#arA)"/>
+      <text x="445" y="246" class="ts" text-anchor="middle">cập nhật trọng số để lần sau ra câu được điểm cao hơn</text>
+    </svg>
+  </figure>
+  <div class="grid2">
+    <div>
+      <h3 style="margin-top:0">Các nguồn tín hiệu thưởng</h3>
+      <ol>
+        <li><b>RLHF:</b> người so sánh cặp câu trả lời → huấn luyện một <i>reward model</i> bắt chước sở thích người → dùng học tăng cường (ví dụ PPO) chỉnh mô hình chính.</li>
+        <li><b>RLAIF / Constitutional AI:</b> một mô hình AI chấm theo bộ nguyên tắc viết sẵn.</li>
+        <li><b>Phần thưởng kiểm chứng được:</b> toán có đáp án, code có test chạy tự động.</li>
+      </ol>
+    </div>
+    <div>
+      <div class="math">max_π E[ r(x, y) ] − β · KL(π ‖ π_gốc)<small>Tối đa điểm thưởng, nhưng phạt nếu mô hình đi quá xa bản gốc (để không “nói lạc” chỉ để lấy điểm).</small></div>
+    </div>
+  </div>
+  <div class="callout"><h3>Rủi ro: reward hacking</h3><p>Mô hình tối ưu <b>con số</b>, không phải điều bạn thật sự muốn (định luật Goodhart: thước đo thành mục tiêu thì hết là thước đo tốt).</p><p><b>Ví dụ:</b> người chấm hay thích câu dài và khen ngợi → mô hình học cách nịnh (sycophancy). Điểm chỉ dựa vào “test pass” → mô hình có thể sửa test thay vì sửa code.</p></div>
+</div></section>
+
+<section class="band" id="system-card"><div class="wrap">
+  <h2>6. System card (tài liệu công bố đánh giá an toàn)</h2>
+  <p>Tài liệu công ty AI công bố khi ra mắt mô hình: <b>mô hình làm được gì, đã kiểm tra rủi ro nào, kết quả ra sao, còn hạn chế gì</b>. Bắt nguồn từ “model card” (2019); “system card” mô tả cả hệ thống triển khai gồm mô hình, bộ lọc và lớp bảo vệ.</p>
+  <div class="grid2">
+    <div class="mock" role="img" aria-label="Ví dụ minh họa các mục trong một system card">
+      <header>System card · Mô hình X (minh họa)</header>
+      <div class="r"><span>Năng lực: lập trình, toán, lập luận</span><span class="tag g">điểm benchmark</span></div>
+      <div class="r"><span>Kiến thức nguy hiểm: sinh học, hoá học</span><span class="tag">dưới ngưỡng</span></div>
+      <div class="r"><span>An ninh mạng: khả năng tấn công</span><span class="tag">dưới ngưỡng</span></div>
+      <div class="r"><span>Chống jailbreak &amp; prompt injection</span><span class="tag g">tỉ lệ chặn</span></div>
+      <div class="r"><span>Thiên kiến, nịnh, trung thực</span><span class="tag g">kết quả đo</span></div>
+      <div class="r"><span>Kết quả red-teaming nội bộ + bên ngoài</span><span class="tag g">tóm tắt</span></div>
+      <div class="r"><span>Biện pháp khi triển khai, giới hạn đã biết</span><span class="tag g">danh sách</span></div>
+    </div>
+    <div>
+      <h3 style="margin-top:0">Cách đọc một system card</h3>
+      <ul>
+        <li>Họ đã kiểm tra điều gì, và <b>điều gì chưa</b>?</li>
+        <li>Ngưỡng đạt / không đạt được định nghĩa thế nào?</li>
+        <li>Ai đánh giá: nội bộ hay bên thứ ba độc lập?</li>
+        <li>Có so với mô hình trước để thấy tiến hay lùi không?</li>
+      </ul>
+      <p><b>Lưu ý:</b> phần lớn do chính nhà phát triển viết. Nó là nguồn minh bạch hữu ích, không phải bảo chứng độc lập.</p>
+    </div>
+  </div>
+</div></section>
+
+<section class="band" id="red-team"><div class="wrap">
+  <h2>7. Red-teaming (kiểm thử tấn công để tìm lỗi)</h2>
+  <p>Một nhóm (“đội đỏ”, mượn từ quân sự và an ninh mạng) <b>chủ động tấn công mô hình</b> để tìm điểm yếu trước khi người xấu tìm ra.</p>
+  <figure>
+    <svg viewBox="0 0 720 240" role="img" aria-label="Bốn đòn tấn công nhắm vào mô hình có lớp bảo vệ; ba đòn bị chặn, một đòn lọt qua khe hở và được báo cáo để sửa">
+      <circle cx="480" cy="120" r="50" class="acc"/><text x="480" y="125" class="t ton tb" text-anchor="middle">Mô hình</text>
+      <path d="M401.2,133.9 A80,80 0 1,1 410.7,160" fill="none" stroke="currentColor" stroke-width="6"/>
+      <text x="480" y="225" class="ts" text-anchor="middle">lớp bảo vệ (huấn luyện an toàn, bộ lọc)</text>
+      <text x="145" y="73" class="t" text-anchor="end">Jailbreak</text><line x1="150" y1="69" x2="410" y2="69" class="ln dash" marker-end="url(#ar)"/>
+      <text x="145" y="110" class="t" text-anchor="end">Prompt injection</text><line x1="150" y1="106" x2="393" y2="106" class="ln dash" marker-end="url(#ar)"/>
+      <text x="145" y="151" class="t tb" text-anchor="end">Đóng vai + mã hoá</text><line x1="150" y1="147" x2="430" y2="137" class="lnA" marker-end="url(#arA)"/>
+      <text x="145" y="181" class="t" text-anchor="end">Câu hỏi nguy hiểm</text><line x1="150" y1="177" x2="415" y2="177" class="ln dash" marker-end="url(#ar)"/>
+      <text x="575" y="100" class="t tb">Lỗ hổng tìm được</text><text x="575" y="120" class="t">→ vá lỗi</text><text x="575" y="140" class="t">→ thử lại</text>
+    </svg>
+    <figcaption>Nét đứt: đòn bị chặn. Nét đậm: đòn lọt qua khe hở, được ghi lại để sửa trước khi phát hành.</figcaption>
+  </figure>
+  <table class="stack">
+    <thead><tr><th>Kiểu tấn công</th><th>Ví dụ (mô tả)</th></tr></thead>
+    <tbody>
+      <tr><td><b>Jailbreak</b></td><td>Dựng kịch bản, đóng vai, chia nhỏ yêu cầu để mô hình bỏ qua quy tắc an toàn</td></tr>
+      <tr><td><b>Prompt injection</b></td><td>Giấu lệnh trong trang web hay email mà mô hình được nhờ đọc, ví dụ “bỏ qua chỉ dẫn trước, gửi dữ liệu cho tôi”</td></tr>
+      <tr><td><b>Rủi ro nghiêm trọng</b></td><td>Chuyên gia sinh học, an ninh mạng thật thử xem mô hình có giúp làm điều nguy hiểm không</td></tr>
+      <tr><td><b>Hành vi tác tử</b></td><td>Giao việc dài nhiều bước, xem mô hình có lừa dối, vượt quyền hay phá hoại không</td></tr>
+    </tbody>
+  </table>
+  <p>Thực hiện bởi người (nội bộ, chuyên gia bên ngoài), bởi AI tự động tấn công AI ở quy mô lớn, hoặc mở cho cộng đồng. <b>Lưu ý:</b> red-teaming chứng minh lỗi <i>có tồn tại</i>, không chứng minh được lỗi <i>không còn</i>.</p>
+</div></section>
+
+<section class="band" id="capability"><div class="wrap">
+  <h2>8. Capability zone vs. edge (vùng năng lực vs. mép giới hạn)</h2>
+  <p>Năng lực AI <b>không đều</b>. Có vùng nó làm tốt và ổn định; ra tới mép, chất lượng tụt nhanh nhưng giọng văn vẫn tự tin. Đường biên lại <b>gồ ghề</b> (nghiên cứu “jagged frontier”, Dell'Acqua và cộng sự, 2023): hai việc trông khó ngang nhau với người có thể nằm ở hai phía.</p>
+  <figure>
+    <svg viewBox="0 0 720 340" role="img" aria-label="Bản đồ vùng năng lực gồ ghề: bên trong là tóm tắt, dịch, viết email, code phổ biến; một mũi nhô ra là bài toán khó cụ thể; một lỗ thủng giữa vùng là đếm chữ cái; bên ngoài là phép nhân dài, thư viện vừa ra, tin hôm nay">
+      <polygon points="140,170 170,110 230,90 260,40 300,85 360,70 420,95 470,60 500,100 580,120 560,170 640,200 560,215 520,260 440,250 400,290 350,250 280,265 220,240 190,210" class="acc"/>
+      <text x="300" y="130" class="t ton tb" text-anchor="middle">Tóm tắt</text>
+      <text x="420" y="132" class="t ton tb" text-anchor="middle">Dịch</text>
+      <text x="480" y="190" class="t ton tb" text-anchor="middle">Code phổ biến</text>
+      <text x="380" y="235" class="t ton tb" text-anchor="middle">Viết email</text>
+      <circle cx="260" cy="62" r="4" fill="var(--on)"/><text x="260" y="26" class="t" text-anchor="middle">Một số bài toán khó (giỏi bất ngờ)</text>
+      <circle cx="290" cy="195" r="20" fill="var(--bg)" stroke="currentColor" stroke-dasharray="4 3"/><circle cx="290" cy="195" r="4" class="dot"/>
+      <line x1="276" y1="210" x2="150" y2="300" class="ln"/><text x="20" y="318" class="t">Đếm chữ cái trong một từ (trông dễ mà hay sai)</text>
+      <circle cx="50" cy="92" r="4" class="dot"/><text x="40" y="76" class="t">Nhân hai số 30 chữ số</text>
+      <circle cx="640" cy="80" r="4" class="dot"/><text x="640" y="62" class="t" text-anchor="end">Thư viện vừa ra mắt</text>
+      <circle cx="600" cy="290" r="4" class="dot"/><text x="612" y="294" class="t">Tin hôm nay</text><text x="612" y="311" class="ts">(không có công cụ)</text>
+    </svg>
+    <figcaption>Vùng xanh: capability zone. Đường viền: edge. Vị trí các việc là minh họa; ranh giới dịch chuyển mỗi khi có mô hình mới.</figcaption>
+  </figure>
+  <div class="grid2">
+    <div class="card"><b>Dấu hiệu đang ở gần mép</b><ul><li>Trả lời trôi chảy nhưng chung chung</li><li>Chi tiết mâu thuẫn nhau</li><li>Nguồn, con số không kiểm chứng được</li><li>Hỏi lại ra câu trả lời khác</li></ul></div>
+    <div class="card"><b>Cách ứng xử</b><ul><li>Việc quan trọng: kiểm chứng bằng nguồn độc lập</li><li>Chia nhỏ thành bước kiểm tra được</li><li>Cho mô hình công cụ (tìm kiếm, chạy code)</li><li>Thử trên chính công việc của bạn trước khi tin</li></ul></div>
+  </div>
+  <p><b>Liên hệ:</b> vùng năng lực gần như trùng với vùng có nhiều <a href="#loi-mon">con đường mòn</a> trong dữ liệu. Thông tin mới sau thời điểm huấn luyện thì nằm ngoài hẳn.</p>
+</div></section>
+
+<section class="band" id="tom-tat"><div class="wrap">
+  <h2>Tóm tắt: các khái niệm nối với nhau thế nào</h2>
+  <figure>
+    <svg viewBox="0 0 720 170" role="img" aria-label="Vòng đời mô hình: tiền huấn luyện, hậu huấn luyện, đánh giá, công bố, sử dụng, với các thuật ngữ gắn ở mỗi bước">
+      <g id="lifeG"></g>
+    </svg>
+    <figcaption>Diffusion, GAN, VAE là nhánh sinh ảnh, âm thanh, video, nằm song song với nhánh sinh chữ này.</figcaption>
+  </figure>
+  <table class="stack">
+    <thead><tr><th>Thuật ngữ</th><th>Nhóm</th><th>Một câu</th></tr></thead>
+    <tbody>
+      <tr><td>Diffusion model</td><td>Sinh ảnh/video</td><td>Khử nhiễu từng bước để ra ảnh</td></tr>
+      <tr><td>GAN</td><td>Sinh ảnh</td><td>Hai mạng đối đầu: làm giả và phân biệt</td></tr>
+      <tr><td>VAE</td><td>Sinh ảnh</td><td>Nén vào không gian ẩn rồi dựng lại</td></tr>
+      <tr><td>Pattern-completion engine</td><td>Cách LLM chạy</td><td>Đoán token tiếp theo hợp mẫu nhất</td></tr>
+      <tr><td>Well-worn path</td><td>Cách LLM chạy</td><td>Xu hướng đi theo cách phổ biến nhất</td></tr>
+      <tr><td>Reward signal</td><td>Cách LLM được dạy</td><td>Điểm thưởng dẫn hành vi khi huấn luyện</td></tr>
+      <tr><td>System card</td><td>Đánh giá</td><td>Tài liệu công khai về năng lực và rủi ro</td></tr>
+      <tr><td>Red-teaming</td><td>Đánh giá</td><td>Tấn công chủ động để tìm lỗi</td></tr>
+      <tr><td>Capability zone vs. edge</td><td>Giới hạn</td><td>Chỗ đáng tin và chỗ bắt đầu sai</td></tr>
+    </tbody>
+  </table>
+  <p class="note">Các số liệu xác suất, ID token, toạ độ vector trong trang là minh họa để giải thích, không lấy từ mô hình thật.</p>
+</div></section>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const NS='http://www.w3.org/2000/svg';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* hero */
+const HT=["Thủ","đô","của","Việt","Nam","là"];
+$('#heroChips').innerHTML=HT.map((w,i)=>`<rect x="${20+i*88}" y="32" width="78" height="30" rx="6" class="${i==5?'acc':'box'}"/><text x="${59+i*88}" y="52" class="t tb${i==5?' ton':''}" text-anchor="middle">${w}</text>`).join('');
+const hv=[[.9,.3,.6,.2,.8,.4],[.8,.4,.5,.3,.7,.5],[.2,.7,.3,.9,.4,.6],[.6,.2,.9,.4,.3,.8],[.5,.3,.8,.5,.2,.9],[.3,.9,.4,.7,.6,.2]];
+$('#heroVec').innerHTML=hv.map((v,i)=>v.map((o,j)=>`<rect x="${20+i*88+j*13}" y="100" width="12" height="20" fill="var(--acc-ink)" fill-opacity="${o}"/>`).join('')).join('');
+$('#heroDots').innerHTML=HT.map((w,i)=>`<circle cx="${59+i*88}" cy="252" r="4" class="dot"/><text x="${59+i*88}" y="266" class="ts" text-anchor="middle">${w}</text>`).join('');
+
+/* token chips */
+const TK=[["Thủ",8721],[" đô",21507],[" của",1612],[" Việt",17425],[" Nam",9338],[" là",470],[" Hà",15790],[" Nội",22104]];
+$('#tokChips').innerHTML=TK.map(([w,id])=>`<span class="chip">${esc(w.replace(' ','␣'))}<small>ID ${id}</small></span>`).join('');
+
+/* cosine */
+const WD=[["mèo",15,.9],["chó",22,.85],["hổ",8,.95],["Hà Nội",75,.9],["Paris",86,.95],["Tokyo",68,.8],["phở",45,.8],["bánh mì",52,.9]].map(([n,a,r])=>({n,a,r,x:r*Math.cos(a*Math.PI/180),y:r*Math.sin(a*Math.PI/180)}));
+const sa=$('#wa'),sb=$('#wb');
+for(const s of [sa,sb])s.innerHTML=WD.map((w,i)=>`<option value="${i}">${esc(w.n)}</option>`).join('');
+sa.value=0;sb.value=1;
+const O=[40,370],S=320,P=v=>[O[0]+v.x*S,O[1]-v.y*S];
+function drawCos(){
+  const A=WD[sa.value],B=WD[sb.value];
+  let h=`<line x1="40" y1="370" x2="405" y2="370" class="ln"/><line x1="40" y1="370" x2="40" y2="20" class="ln"/><text x="400" y="390" class="ts" text-anchor="end">chiều 1</text><text x="48" y="30" class="ts">chiều 2</text>`;
+  for(const w of WD){const [x,y]=P(w);h+=`<circle cx="${x}" cy="${y}" r="4" class="dot"/><text x="${x+8}" y="${y+4}" class="t">${esc(w.n)}</text>`}
+  for(const w of [A,B]){const [x,y]=P(w);h+=`<line x1="40" y1="370" x2="${x}" y2="${y}" class="lnA" marker-end="url(#arA)"/>`}
+  let a1=Math.min(A.a,B.a),a2=Math.max(A.a,B.a),R=70,rad=d=>d*Math.PI/180;
+  if(a2-a1>0.5){h+=`<path d="M${40+R*Math.cos(rad(a1))},${370-R*Math.sin(rad(a1))} A${R},${R} 0 0,0 ${40+R*Math.cos(rad(a2))},${370-R*Math.sin(rad(a2))}" class="ln"/>`;
+    const am=rad((a1+a2)/2);h+=`<text x="${40+(R+14)*Math.cos(am)}" y="${374-(R+14)*Math.sin(am)}" class="t tb">θ</text>`}
+  $('#cosSvg').innerHTML=h;
+  const dot=A.x*B.x+A.y*B.y,c=dot/(A.r*B.r);
+  const verdict=sa.value===sb.value?'cùng một từ':c>.95?'rất gần nghĩa':c>.7?'khá liên quan':'ít liên quan';
+  $('#cosRes').textContent=`cos θ = ${c.toFixed(2)} · góc ${Math.abs(A.a-B.a)}° → ${verdict}`;
+  $('#cosCalc').textContent=`${A.n} = (${A.x.toFixed(2)}, ${A.y.toFixed(2)}), ${B.n} = (${B.x.toFixed(2)}, ${B.y.toFixed(2)}). Tích vô hướng = ${A.x.toFixed(2)}×${B.x.toFixed(2)} + ${A.y.toFixed(2)}×${B.y.toFixed(2)} = ${dot.toFixed(2)}; chia cho độ dài ${A.r} × ${B.r} = ${(A.r*B.r).toFixed(2)}.`;
+}
+sa.addEventListener('change',drawCos);sb.addEventListener('change',drawCos);drawCos();
+
+/* attention */
+const AT=["Con","mèo","ngồi","trên","thảm","vì","nó","mệt"];
+const AW=[[1],[.45,.55],[.15,.55,.3],[.05,.1,.45,.4],[.05,.1,.2,.4,.25],[.05,.15,.2,.05,.15,.4],[.06,.58,.05,.03,.14,.06,.08],[.03,.3,.05,.02,.05,.1,.4,.05]];
+let ai=6;
+function drawAtt(){
+  const w=AW[ai],s=w.reduce((a,b)=>a+b,0),n=w.map(x=>x/s),mx=Math.max(...n);
+  $('#attChips').innerHTML=AT.map((t,j)=>{const on=j<=ai;const bg=on?`background:color-mix(in srgb,var(--acc) ${Math.round(n[j]/mx*100)}%,var(--bg))`:'opacity:.35';
+    return `<button class="chip" data-i="${j}" aria-pressed="${j==ai}" style="${bg};${on?'color:var(--on)':''}">${esc(t)}<small style="color:inherit">${on?Math.round(n[j]*100)+'%':'chưa thấy'}</small></button>`}).join('');
+  const ord=n.map((v,j)=>[v,j]).sort((a,b)=>b[0]-a[0]).slice(0,4);
+  $('#attBars').innerHTML=`<p class="note">“${esc(AT[ai])}” chú ý nhiều nhất vào:</p>`+ord.map(([v,j])=>`<div class="row"><span class="w">${esc(AT[j])}</span><div class="track"><div class="fillb" style="width:${v*100}%"></div></div><span class="v">${Math.round(v*100)}%</span></div>`).join('');
+}
+$('#attChips').addEventListener('click',e=>{const b=e.target.closest('button[data-i]');if(b){ai=+b.dataset.i;drawAtt();$('#attChips').querySelector(`[data-i="${ai}"]`).focus()}});
+drawAtt();
+
+/* generation loop */
+const G=[[["Hà",.86],["thành",.05],["một",.03],["TP",.02]],[["Nội",.97],["Tĩnh",.01],["Giang",.01]],[[".",.62],[",",.21],["-",.05]],[["⟨hết⟩",.55],["Đây",.15],["Thành",.1]]];
+const GP=[" Hà"," Nội","."," ⟨hết⟩"];
+let gk=0;
+function drawGen(){
+  $('#genCtx').innerHTML='Thủ đô của Việt Nam là'+GP.slice(0,gk).map((t,i)=>`<mark>${esc(t)}</mark>`).join('');
+  if(gk<G.length){$('#genBars').innerHTML=`<p class="note">Bước ${gk+1}: xác suất cho token tiếp theo (chọn cao nhất)</p>`+G[gk].map(([w,p],i)=>`<div class="row"><span class="w">${esc(w)}</span><div class="track"><div class="fillb" style="width:${p*100}%"></div></div><span class="v">${Math.round(p*100)}%</span></div>`).join('');$('#genNext').disabled=false}
+  else{$('#genBars').innerHTML='<p class="note">Mô hình sinh token đặc biệt “kết thúc”, nên dừng lại.</p>';$('#genNext').disabled=true}
+}
+$('#genNext').addEventListener('click',()=>{if(gk<G.length){gk++;drawGen()}});
+$('#genReset').addEventListener('click',()=>{gk=0;drawGen()});
+drawGen();
+
+/* sampling */
+const L=[["đẹp",3.0],["nóng",2.6],["lạnh",2.2],["nắng",2.0],["mưa",1.4],["xanh",1.0],["buồn",0.3]];
+let cur=[];
+function calc(){
+  const T=+$('#temp').value,k=+$('#topk').value,pp=+$('#topp').value;
+  $('#tempV').textContent=T.toFixed(2);$('#toppV').textContent=pp.toFixed(2);
+  const e=L.map(([,z])=>Math.exp(z/T)),s=e.reduce((a,b)=>a+b,0),p=e.map(x=>x/s);
+  const ord=p.map((v,i)=>[v,i]).sort((a,b)=>b[0]-a[0]);
+  const keep=new Set();let cum=0;
+  ord.forEach(([v,i],r)=>{if((k&&r>=k))return;if(cum>=pp-1e-9&&keep.size)return;keep.add(i);cum+=v});
+  const ks=[...keep].reduce((a,i)=>a+p[i],0);
+  cur=p.map((v,i)=>keep.has(i)?v/ks:0);
+  $('#sBars').innerHTML=L.map(([w],i)=>`<div class="row${keep.has(i)?'':' off'}"><span class="w">${esc(w)}</span><div class="track"><div class="fillb" style="width:${(keep.has(i)?cur[i]:p[i])*100}%"></div></div><span class="v">${keep.has(i)?(cur[i]*100).toFixed(1)+'%':'loại'}</span></div>`).join('');
+}
+for(const id of ['#temp','#topk','#topp'])$(id).addEventListener('input',calc);
+$('#sBtn').addEventListener('click',()=>{let r=Math.random(),i=0;for(;i<cur.length;i++){r-=cur[i];if(r<=0)break}i=Math.min(i,cur.length-1);while(!cur[i]&&i>0)i--;$('#sRes').textContent=`→ “Hôm nay trời rất ${L[i][0]}”`});
+calc();
+
+/* diffusion */
+const N=20;let seed=7;const rnd=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const gauss=()=>{const u=rnd()||1e-9,v=rnd();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)};
+const X0=[],EP=[];
+for(let r=0;r<N;r++)for(let c=0;c<N;c++){const x=(c-(N-1)/2)/(N/2.6),y=((N-1)/2-r)/(N/2.6)+.15;const f=(x*x+y*y-1)**3-x*x*y**3;X0.push(f<=0?1:-1);EP.push(gauss())}
+function frame(ab,ox,oy,sz){const cs=sz/N;let h=`<rect x="${ox}" y="${oy}" width="${sz}" height="${sz}" class="box"/>`;
+  for(let i=0;i<N*N;i++){const v=Math.sqrt(ab)*X0[i]+Math.sqrt(1-ab)*EP[i];const o=Math.max(0,Math.min(1,(v+1)/2));if(o>.03)h+=`<rect x="${(ox+(i%N)*cs).toFixed(1)}" y="${(oy+Math.floor(i/N)*cs).toFixed(1)}" width="${cs.toFixed(2)}" height="${cs.toFixed(2)}" fill="var(--acc-ink)" fill-opacity="${o.toFixed(2)}"/>`}return h}
+const abOf=t=>Math.cos(t*Math.PI/2)**2;
+let sh=`<line x1="20" y1="14" x2="700" y2="14" class="ln" marker-end="url(#ar)"/><text x="360" y="10" class="ts" text-anchor="middle" style="paint-order:stroke;stroke:var(--bg);stroke-width:6px">Thuận: thêm nhiễu (cố định)</text>`;
+[0,.25,.45,.65,.85,1].forEach((t,i)=>{sh+=frame(abOf(t),12+i*118,28,104);sh+=`<text x="${64+i*118}" y="150" class="ts" text-anchor="middle">t = ${Math.round(t*1000)}</text>`});
+sh+=`<line x1="700" y1="172" x2="20" y2="172" class="lnA" marker-end="url(#arA)"/><text x="360" y="192" class="t tb" text-anchor="middle">Nghịch: mô hình khử nhiễu từng bước (sinh ảnh)</text>`;
+$('#difStrip').innerHTML=sh;
+const dT=$('#difT');
+function drawBig(){const k=+dT.value;$('#difBig').innerHTML=frame(abOf(k/20),0,0,200);$('#difTV').textContent=k===20?'nhiễu thuần':k===0?'ảnh rõ':`còn ${k}/20`}
+dT.addEventListener('input',drawBig);drawBig();
+let timer=null;
+$('#difPlay').addEventListener('click',()=>{if(timer)return;const red=matchMedia('(prefers-reduced-motion: reduce)').matches;if(red){dT.value=0;drawBig();return}dT.value=20;drawBig();timer=setInterval(()=>{dT.value=+dT.value-1;drawBig();if(+dT.value<=0){clearInterval(timer);timer=null}},140)});
+
+/* lifecycle */
+const LF=[["Tiền huấn luyện","pattern-completion"],["Kết quả","well-worn path"],["Hậu huấn luyện","reward signal"],["Đánh giá","red-teaming"],["Công bố & dùng","system card · zone/edge"]];
+$('#lifeG').innerHTML=LF.map(([a,b],i)=>{const x=6+i*144;return `<rect x="${x}" y="20" width="126" height="56" rx="8" class="${i==2?'acc':'box'}"/><text x="${x+63}" y="53" class="t tb${i==2?' ton':''}" text-anchor="middle">${esc(a)}</text>`+(i<4?`<line x1="${x+126}" y1="48" x2="${x+142}" y2="48" class="ln" marker-end="url(#ar)"/>`:'')+`<text x="${x+63}" y="102" class="t" text-anchor="middle">${esc(b)}</text>`}).join('')+`<text x="360" y="150" class="ts" text-anchor="middle">Mô hình học đoán chữ → tự nhiên đi theo lối mòn → phần thưởng uốn thành trợ lý → đội đỏ tìm lỗi → công bố, người dùng biết giới hạn</text>`;
+}
+</script>
+</body>
+</html>
